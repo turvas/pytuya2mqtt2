@@ -21,12 +21,11 @@ import sys
 import threading
 import time
 from typing import List
-from paho.mqtt import publish
 import paho.mqtt.client as mqtt
 import tinytuya
 import platform
 import argparse
-import daemon
+import signal
 
 MQTT_INI = 'mqtt.ini'
 DEVICES_JSON = 'devices.json'
@@ -41,6 +40,9 @@ POLL_TIME = 60
 
 # Logger settings
 logger = logging.getLogger(__name__)
+
+# set to ask all poll threads to stop (Ctrl+C / SIGTERM)
+stop_event = threading.Event()
 sh = logging.StreamHandler()
 logger.addHandler(sh)
 logger.setLevel(logging.INFO)
@@ -116,6 +118,10 @@ def read_config() -> List[Device]:
 	devices = {}
 	global deviceslst
 
+	# accept both a list of devices and a dict keyed by ip (tinytuya scan output)
+	if isinstance(devlist, dict):
+		devlist = list(devlist.values())
+
 	for d in devlist:
 		if 'subDevices' in d.keys():
 			devices.update({d['id']: Device(d['name'], d['id'], d['ip'], d['key'], d['version'], d['subDevices'])})
@@ -172,6 +178,9 @@ def on_connect(client, userdata, _1, _2, _3):
 def start_daemon(args):
 	"""function to start daemon in context, if requested
 	"""
+
+	# imported here because python-daemon is Unix-only (needs pwd)
+	import daemon
 
 	context = daemon.DaemonContext(
 		working_directory='/var/tmp',
@@ -264,23 +273,34 @@ def poll(device: Device, verbose=False):
 	pingtime = time.time() + PING_TIME
 	polltime = time.time() + POLL_TIME
 
-	read_and_publish_status(device)
+	read_and_publish_status(device, client)
 
 	try:
-		while True:
-			read_and_publish_dps_data(device, pingtime, polltime)
-			time.sleep(TIME_SLEEP)
+		while not stop_event.is_set():
+			read_and_publish_dps_data(device, client, pingtime, polltime)
+			stop_event.wait(TIME_SLEEP)
 	finally:
+		client.disconnect()
 		client.loop_stop()
 		logger.info('fin')
 
 
-def read_and_publish_status(device: Device):
+def publish_messages(client: mqtt.Client, msgs):
+	'''
+	Publish a list of (topic, payload) tuples using the device's persistent MQTT client
+	'''
+
+	for topic, payload in msgs:
+		client.publish(topic, payload)
+
+
+def read_and_publish_status(device: Device, client: mqtt.Client):
 	'''
 	Fetch device current status and values from all available DPS and publish on MQTT
 
 	Params:
 		device:  An instance of Device dataclass
+		client:  The device's connected MQTT client
 	'''
 
 	if device.gw:
@@ -306,16 +326,17 @@ def read_and_publish_status(device: Device):
 				(f'{MQTT_TOPIC}/{device.name}/dps/{k}/state', dps[k])
 			)
 		logger.debug('PUBLISH: %s', msgs)
-		publish.multiple(msgs, hostname=MQTT_HOST, auth=mqtt_auth)
+		publish_messages(client, msgs)
 
 
 
-def read_and_publish_dps_data(device: Device, pingtime, polltime):
+def read_and_publish_dps_data(device: Device, client: mqtt.Client, pingtime, polltime):
 	'''
 	Fetch DPS values from the device and publish on MQTT
 
 	Params:
 		device:  An instance of Device dataclass
+		client:  The device's connected MQTT client
 		pingtime: timeout of sending hearbeat
 		polltime: polling timeout
 	'''
@@ -393,7 +414,7 @@ def read_and_publish_dps_data(device: Device, pingtime, polltime):
 
 	if msgs:
 		logger.info('PUBLISH: %s', msgs)
-		publish.multiple(msgs, hostname=MQTT_HOST, auth=mqtt_auth)
+		publish_messages(client, msgs)
 
 
 def send_updatedps(device: Device):
@@ -428,10 +449,27 @@ def main():
 	if cmdline_args.daemon:
 			start_daemon(cmdline_args)
 	else:
+		# SIGTERM (and Ctrl+C below) ask the poll threads to stop
+		signal.signal(signal.SIGTERM, lambda *_: stop_event.set())
+
+		threads = []
 		for device in read_config():
 			# Starting polling this device on a thread
-			t = threading.Thread(target=poll, args=(device, cmdline_args.verbose))
+			t = threading.Thread(target=poll, args=(device, cmdline_args.verbose), daemon=True)
 			t.start()
+			threads.append(t)
+
+		try:
+			# join with a timeout so the main thread stays responsive to Ctrl+C
+			while any(t.is_alive() for t in threads) and not stop_event.is_set():
+				for t in threads:
+					t.join(timeout=0.5)
+		except KeyboardInterrupt:
+			logger.info('Ctrl+C received, shutting down')
+			stop_event.set()
+
+		for t in threads:
+			t.join(timeout=5)
 
 
 if __name__ == '__main__':
