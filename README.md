@@ -156,9 +156,9 @@ Enable and run:
 
 ### MQTT Topic Overview
 
-The top level topics are created using the device name as the primary identifier. If the device as the name "Kitchen Table", the top level topic would be:
+The top level topics are created using the device id (the `id` field in devices.json) as the primary identifier. If the device has the id "bf8a34cf371e8c331epyhi", the top level topic would be:
 
-```tuya/kitchen_table/```
+```tuya/bf8a34cf371e8c331epyhi/```
 
 Controlling devices directly via DPS topics requires enough knowledge of the device to know which topics accept what values. Described below are two different methods for interfacing with DPS values, the JSON DPS topic, and the individual DPS key topics.
 
@@ -182,7 +182,7 @@ In addition to the DPS Key topics, it's possible to use the DPS for devices behi
 
 'cid' - is the subdevice id.
 
-'name' - is the name of subdevice (from devices.json)
+'id' - is the id of subdevice (from devices.json), used in the topic instead of the name
 
 
 This example demostrates DPS values and commands for Tuya Smart Thermostat Radiator Valve behind Zigbee Gateway:

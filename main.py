@@ -36,7 +36,7 @@ PROJECT_NAME = 'pytuya2mqtt'
 PING_TIME = 9
 
 # Option - also poll
-POLL_TIME = 60
+POLL_TIME = 10
 
 # Logger settings
 logger = logging.getLogger(__name__)
@@ -127,7 +127,7 @@ def read_config() -> List[Device]:
 			devices.update({d['id']: Device(d['name'], d['id'], d['ip'], d['key'], d['version'], d['subDevices'])})
 			for s in d['subDevices']:
 				devices.update({s['id']: Device(s['name'], s['id'], d['ip'], d['key'], d['version'], None, s['cid'], d['id'])})
-				deviceslst.update({s['cid']: s['name']})
+				deviceslst.update({s['cid']: s['id']})
 		else:
 			devices.update({d['id']: Device(d['name'], d['id'], d['ip'], d['key'], d['version'])})
 
@@ -170,7 +170,7 @@ def on_connect(client, userdata, _1, _2, _3):
 	On broker connected, subscribe to the command topics
 	'''
 	
-	command_topic = f"{MQTT_TOPIC}/{userdata['device'].name}/dps/+/command"
+	command_topic = f"{MQTT_TOPIC}/{userdata['device'].id}/dps/+/command"
 	client.subscribe(command_topic, 0)
 	logger.info('Subscribed to %s', command_topic)
 
@@ -213,7 +213,8 @@ def on_message(_, userdata: dict, msg: bytes):
 
 	# Set status or value
 	if msg.topic.endswith('/command'):
-		dps = int(msg.topic.split('/')[3].strip())
+		# topic ends with .../<id>/dps/<n>/command; count from the end because base_topic may contain '/'
+		dps = int(msg.topic.split('/')[-2].strip())
 		val = msg.payload.decode("utf-8")
 
 		cmnd_list_on = ['on', 'true']
@@ -277,7 +278,7 @@ def poll(device: Device, verbose=False):
 
 	try:
 		while not stop_event.is_set():
-			read_and_publish_dps_data(device, client, pingtime, polltime)
+			pingtime, polltime = read_and_publish_dps_data(device, client, pingtime, polltime)
 			stop_event.wait(TIME_SLEEP)
 	finally:
 		client.disconnect()
@@ -323,7 +324,7 @@ def read_and_publish_status(device: Device, client: mqtt.Client):
 
 		for k in dps:
 			msgs.append(
-				(f'{MQTT_TOPIC}/{device.name}/dps/{k}/state', dps[k])
+				(f'{MQTT_TOPIC}/{device.id}/dps/{k}/state', dps[k])
 			)
 		logger.debug('PUBLISH: %s', msgs)
 		publish_messages(client, msgs)
@@ -339,6 +340,9 @@ def read_and_publish_dps_data(device: Device, client: mqtt.Client, pingtime, pol
 		client:  The device's connected MQTT client
 		pingtime: timeout of sending hearbeat
 		polltime: polling timeout
+
+	Returns:
+		The updated (pingtime, polltime) tuple; the caller must keep it for the next call
 	'''
 
 	data = device.tuya.receive()
@@ -363,6 +367,10 @@ def read_and_publish_dps_data(device: Device, client: mqtt.Client, pingtime, pol
 
 		if device.gw:
 			device.gw.subdev_query(nowait=True)
+		elif not device.parent:
+			# Ask a plain device for its status; the reply arrives through receive() on a following loop
+			logger.debug(" > Send Status Poll < ")
+			device.tuya.status(nowait=True)
 
 		# Option - Some plugs require an UPDATEDPS command to update their power data points
 		if False:
@@ -381,40 +389,42 @@ def read_and_publish_dps_data(device: Device, client: mqtt.Client, pingtime, pol
 	msgs = []
 
 	if data and 'dps' in data and 'cid' in data:
-		for cid, name in deviceslst.items():
+		for cid, dev_id in deviceslst.items():
 			if cid == data['cid']:
 				dps = data['dps']
 				for k in dps:
 					msgs.append(
-						(f'{MQTT_TOPIC}/{name}/dps/{k}/state', dps[k])
+						(f'{MQTT_TOPIC}/{dev_id}/dps/{k}/state', dps[k])
 					)
 	elif data and 'dps' in data and 'cid' not in data:
 		dps = data['dps']
 		for k in dps:
 			msgs.append(
-				(f'{MQTT_TOPIC}/{device.name}/dps/{k}/state', dps[k])
+				(f'{MQTT_TOPIC}/{device.id}/dps/{k}/state', dps[k])
 			)
 	elif data and 'reqType' in data:
 		if data['reqType'] == 'subdev_online_stat_report':
 			if data['data']:
 				if data['data'] and 'online' in data['data']:
 					for onl in data['data']['online']:
-						for cid, name in deviceslst.items():
+						for cid, dev_id in deviceslst.items():
 							if cid == onl:
 								msgs.append(
-									(f'{MQTT_TOPIC}/{name}/online', 'online')
+									(f'{MQTT_TOPIC}/{dev_id}/online', 'online')
 								)
 				if data['data'] and 'offline' in data['data']:
 					for ofl in data['data']['offline']:
-						for cid, name in deviceslst.items():
+						for cid, dev_id in deviceslst.items():
 							if cid == ofl:
 								msgs.append(
-									(f'{MQTT_TOPIC}/{name}/online', 'offline')
+									(f'{MQTT_TOPIC}/{dev_id}/online', 'offline')
 								)
 
 	if msgs:
 		logger.info('PUBLISH: %s', msgs)
 		publish_messages(client, msgs)
+
+	return pingtime, polltime
 
 
 def send_updatedps(device: Device):
