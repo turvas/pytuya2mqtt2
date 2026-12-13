@@ -8,3 +8,4 @@ venv
 devices.json
 .idea/*
 
+mqtt.ini
