@@ -1,11 +1,9 @@
 [project]
 name = "pytuya2mqtt2"
 version = "0.1.0"
-requires-python = ">=3.13"
+requires-python = ">=3.9" # due to resperry
 dependencies = [
-    "argparse>=1.4.0",
-    "configparser>=7.3.0",
     "paho-mqtt>=2.0.0",
-    "python-daemon>=3.1.2",
-    "tinytuya>=1.21.2",
+    "python-daemon",
+    "tinytuya",
 ]
