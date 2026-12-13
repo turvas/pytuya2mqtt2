@@ -13,4 +13,7 @@ export UV_PYTHON_INSTALL_DIR="$PWD/.python"
 export UV_CACHE_DIR="$PWD/.uv-cache"
 
 # exec so signals (SIGTERM from systemd, Ctrl+C) reach the Python process directly
-exec "$UV" run main.py "$@"
+#
+# --no-sync: never resolve or install packages at start-up, that is install.sh's job
+# (re-run ./install.sh after updating the code)
+exec "$UV" run --no-sync main.py "$@"

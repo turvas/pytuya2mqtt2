@@ -18,8 +18,24 @@ export UV_PROJECT_ENVIRONMENT="$PWD/.venv"
 export UV_PYTHON_INSTALL_DIR="$PWD/.python"
 export UV_CACHE_DIR="$PWD/.uv-cache"
 
+SYNC_ARGS=()
+
+# 32-bit Raspberry Pi (armv6l/armv7l): PyPI has no prebuilt wheels for these, and building cffi and
+# cryptography from source needs a C and Rust toolchain. Use the piwheels index instead, and only
+# accept prebuilt wheels so that uv picks the newest cryptography that piwheels has built.
+case "$(uname -m)" in
+	armv6l|armv7l)
+		echo "32-bit ARM detected, using piwheels prebuilt packages"
+		export UV_EXTRA_INDEX_URL="https://www.piwheels.org/simple"
+		export UV_INDEX_STRATEGY="unsafe-best-match"
+		export UV_NO_BUILD=1
+		# re-resolve, a lock file from an earlier failed install may pin versions that have no wheel here
+		SYNC_ARGS+=(--upgrade)
+		;;
+esac
+
 # creates .venv (downloading the required Python if needed) and installs the dependencies from pyproject.toml
-"$UV" sync
+"$UV" sync "${SYNC_ARGS[@]}"
 
 chmod +x run.sh install.sh
 echo "Requirements installed. Run manually with ./run.sh"

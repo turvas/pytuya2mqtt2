@@ -12,6 +12,8 @@ cd pytuya2mqtt2
 
 `install.sh` installs the requirements with uv, keeping the venv (`.venv`), the Python that uv downloads (`.python`) and uv's cache (`.uv-cache`) inside `/opt/pytuya2mqtt2`, and copies `pytuya2mqtt.service` to `/etc/systemd/system/`.
 
+On a 32-bit Raspberry Pi (armv6l/armv7l) `install.sh` takes the prebuilt packages from [piwheels](https://www.piwheels.org) instead of compiling `cffi` and `cryptography` (they need a C and Rust toolchain, which fails on a Pi). `run.sh` does not install anything at start-up, so re-run `./install.sh` after `git pull`.
+
 Then update `mqtt.ini` (start from `mqtt-sample.ini`) and `devices.json` in `/opt/pytuya2mqtt2` and start the service:
 
 ```
