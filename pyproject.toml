@@ -7,3 +7,9 @@ dependencies = [
     "python-daemon",
     "tinytuya",
 ]
+
+[tool.uv]
+# 32-bit Raspberry Pi: piwheels has prebuilt cryptography wheels only up to 42.x, newer versions need a Rust build
+constraint-dependencies = [
+    "cryptography<43; platform_machine == 'armv6l' or platform_machine == 'armv7l'",
+]

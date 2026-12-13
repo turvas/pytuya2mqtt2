@@ -21,8 +21,9 @@ export UV_CACHE_DIR="$PWD/.uv-cache"
 SYNC_ARGS=()
 
 # 32-bit Raspberry Pi (armv6l/armv7l): PyPI has no prebuilt wheels for these, and building cffi and
-# cryptography from source needs a C and Rust toolchain. Use the piwheels index instead, and only
-# accept prebuilt wheels so that uv picks the newest cryptography that piwheels has built.
+# cryptography from source needs a C and Rust toolchain. Use the piwheels index instead and only
+# accept prebuilt wheels. pyproject.toml caps cryptography below 43 on these platforms, because
+# newer versions have no piwheels wheel.
 case "$(uname -m)" in
 	armv6l|armv7l)
 		echo "32-bit ARM detected, using piwheels prebuilt packages"
