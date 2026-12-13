@@ -2,6 +2,8 @@
 # Run pytuya2mqtt with uv. Extra arguments are passed to main.py (e.g. ./run.sh -v)
 set -euo pipefail
 
+# systemd may not set HOME for a service that runs as root, so fall back to the account's home directory
+HOME="${HOME:-$(getent passwd "$(id -u)" | cut -d: -f6)}"
 UV="$HOME/.local/bin/uv"
 cd "$(dirname "$(readlink -f "$0")")"
 
