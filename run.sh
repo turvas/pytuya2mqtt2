@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Run pytuya2mqtt with uv. Extra arguments are passed to main.py (e.g. ./run.sh -v)
+set -euo pipefail
+
+UV="$HOME/.local/bin/uv"
+cd "$(dirname "$(readlink -f "$0")")"
+
+# keep everything uv creates inside the project directory (nothing under ~/.local or ~/.cache)
+# must match install.sh
+unset VIRTUAL_ENV
+export UV_PROJECT_ENVIRONMENT="$PWD/.venv"
+export UV_PYTHON_INSTALL_DIR="$PWD/.python"
+export UV_CACHE_DIR="$PWD/.uv-cache"
+
+# exec so signals (SIGTERM from systemd, Ctrl+C) reach the Python process directly
+exec "$UV" run main.py "$@"

@@ -1,0 +1,25 @@
+# systemd unit for pytuya2mqtt
+#
+# Expects the project in /opt/pytuya2mqtt2. ./install.sh copies this file unchanged
+# to /etc/systemd/system/. Then:
+#   sudo systemctl enable --now pytuya2mqtt
+#   journalctl -u pytuya2mqtt -f
+
+[Unit]
+Description=pytuya2mqtt - Tuya to MQTT bridge by turvas for Akuu
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/pytuya2mqtt2
+ExecStart=/opt/pytuya2mqtt2/run.sh
+Restart=on-failure
+RestartSec=10
+# the script handles SIGTERM and shuts down cleanly
+KillSignal=SIGTERM
+TimeoutStopSec=15
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target
